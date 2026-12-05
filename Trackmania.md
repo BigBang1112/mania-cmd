@@ -1,6 +1,6 @@
 # Trackmania command line arguments
 
-Command line arguments of `Trackmania.exe` (x64), found by reading its code in Ghidra. The executable identifies itself as version `3.3.0`, build `2026-01-28_13_00` (`128130-6dda3728e91`). None of the arguments were tested by running the game.
+Command line arguments of `Trackmania.exe` (x64), found by reading its code in Ghidra. The executable identifies itself as version `3.3.0`, build `2026-01-28_13_00` (`128130-6dda3728e91`).
 
 - [Quick reference](#quick-reference)
 - [Syntax](#syntax)
