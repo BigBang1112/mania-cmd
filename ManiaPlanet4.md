@@ -96,28 +96,48 @@ A file that isn't in one of the game's own locations is first copied to the cach
 
 Opens a `maniaplanet://` link, or a command starting with `#`. It also **forces the game into a window**.
 
-| Command | Action |
+| Command | What the game does with it |
 |---|---|
 | `#join=<server>` | Join as a player |
 | `#spectate=<server>` | Join as a spectator |
 | `#qjoin=<server>` | Join as a player, skipping the server confirmation screen |
 | `#qspectate=<server>` | Join as a spectator, skipping the server confirmation screen |
 | `#joinasreferee=<server>` | Join as a referee |
-| `#addbuddy=<login>` | Add a buddy |
-| `#invitebuddy=<login>` | Invite a buddy |
-| `#addfavorite=<server>` | Add a favorite server. `#addfavourite=` works too. |
-| `#mailto=<value>` | Write a message |
-| `#score=<value>` | Start a direct score challenge |
-| `#opponent=<value>` | Start the campaign against an opponent |
-| `#campaign=<value>` | Play a campaign |
-| `#openstore=<value>` | Open the store. A `:0`, `:1` or `:2` suffix selects the mode. |
-| `#menustations=<value>` | Open the stations menu |
-| `#menutitle=<value>` | Open a title's menu |
-| `#channel=<value>` | Open a channel |
-| `#channel_server=<value>` | Join a channel server |
-| `#channel_server_spectate=<value>` | Spectate a channel server |
+| `#channel_server=<server>` | Join as a player. A LAN server address is refused. |
+| `#channel_server_spectate=<server>` | Join as a spectator. A LAN server address is refused. |
+| `#addbuddy=<login>` | Add a buddy. A `*remove*` prefix on the login removes the buddy instead. |
+| `#invitebuddy=<email>` | Invite someone by email. An invalid address shows "This email address is not valid: %1". |
+| `#addfavorite=<server>` | Mark a server as a favorite and refresh its information. `#addfavourite=` works too. |
+| `#mailto=<login>` | Open the messenger with a new message to `<login>` *(inferred)*. Nothing happens unless the master server enables the `Messenger` feature for the account. |
+| `#score=<nickname>:<map>:<number>:<number>@<title>` | Play a map against a score. If you don't have the map, the game shows "You need to have map %1 to execute this request." If the score doesn't check out, it shows "This score is not valid: … Nickname, score or map name are incorrect." |
+| `#opponent=<value>:<map>:<value>@<title>` | Play a map of the official campaign. Otherwise the game shows "%1 is not part of the official campaign." |
+| `#campaign=<map>@<title>` | Same as `#opponent`, with only the map name. With no map name, it opens the campaign of the title. |
+| `#menutitle=<page>@<title>` | Load the title and open a page of its menu: empty, `main` or `home` for the main page, `solo`, `local`, `internet` or `editors`. Any other page is ignored, and so is the command without `@<title>`. |
+| `#menustations=<page>?<parameters>` | Open a page of the stations menu, see below |
+| `#openstore=<title>:<mode>` | Start buying a title, or the current title if `<title>` is empty. `<mode>` is `0`, `1` or `2`; any other value counts as `0`. Nothing happens while another operation is in progress. |
+| `#channel=<id>@<title>` | Send a `JoinChannel` event with the channel and title to the `Channels` plugin, and broadcast `maniaplanet.JoinChannel` to the system plugins |
 
-A `maniaplanet://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed).
+Server values use the same address parser as [Joining](#joining). The join commands cancel any operation in progress, then queue a join. Any other command starting with `#` is logged as `Unkwown maniaplanet:// code: <link>` (the game's spelling) and ignored.
+
+**Most other commands return to the main menu first, then run there.** `#addbuddy` only does this when a menu is open; in-game, it hands the login to the chat's buddy list. The queued action runs when the main menu is shown. That's also when the game checks the title for `#score`, `#opponent` and `#campaign`:
+
+- They need `@<title>`. Without it, the game shows "Could not determine the title to use." and drops the action.
+- With it, the game loads that title first. If the title doesn't load, the action is dropped.
+
+**Buddy, invite and favorite commands go through the master server.** A buddy request that fails shows "Cannot update the buddy list:" with the reason.
+
+`#menustations` first activates the stations menu, or returns to the main menu if it can't switch. An empty value stops there. Otherwise, the page name is case-insensitive:
+
+| Page | Opens |
+|---|---|
+| `channels`, `home`, `store` | The channels page. The game also sends a `GotoPage` event to the `Channels` plugin and broadcasts `maniaplanet.GotoChannelsPage`, with the page name and the parameters. |
+| `play` | The play page of the title given after `?` or `@` |
+| `options` | The options page |
+| `help` | The help page |
+
+Parameters after `?` are separated by `?` or `&`, at most four, and a `titleUid=` prefix is removed from each.
+
+A `maniaplanet://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed). The game queues it for the in-game manialink browser.
 
 ## Account
 
@@ -516,7 +536,20 @@ The game itself only writes `/startuptitle` to it, when it exits to run the laun
 | `1412d2690` | `CTrackManiaRace::UpdateFromSettingsParam` | Applies the saved lap count |
 | `1412d2a80` | `CTrackManiaRace::Validate` | `/checksolorecords` |
 | `1408e4120` | `CGameApp::CmdLineParseJoinServerString` | Join string |
-| `1408e4420` | `CGameApp::CmdLineUrlMptp_Check` | Link commands |
+| `1408e4420` | `CGameApp::CmdLineUrlMptp_Check` | Link commands, unknown command log |
+| `1408e59c0`, `140a7f310`, `140a7f070`, `140a7f1c0`, `140a93e00` | `DoJoinParam`, `CGameManiaPlanet::CmdLineUrlMptp_JoinServer`, `_ChannelServer`, `_ChannelServerSpectate`, `Operation_JoinServer` | Join commands, LAN refusal for channel servers |
+| `14090b680`, `14090b720`, `14090b760` | `CGameCtnApp::CmdLineUrlMptp_AddBuddy`, `_AddFavorite`, `_InviteBuddy` | Return to the main menu and queue the action |
+| `14090b7a0`, `1409072c0`, `1409218b0` | `CGameCtnApp::CmdLineUrlMptp_MailTo`, `CanUseMessenger`, `OpenMessenger` | `Messenger` feature check, messenger dialog |
+| `14090bbf0`, `14090ba50`, `14090b9a0` | `CGameCtnApp::CmdLineUrlMptp_StartDirectScore`, `_StartCampaignOpponent`, `_PlayCampaign` | Argument parsing, return to the main menu |
+| `14090b7e0`, `140bc40f0` | `CGameCtnApp::CmdLineUrlMptp_MenuTitle`, `OnManiaCodeDoMenuResult` | Page names |
+| `140e4a870`, `140e4b810` | `CGameCtnMenusManiaPlanet::DoMenus`, `LaunchManiaCodeAction` | Run queued link actions on the main menu: title check, buddy, invite and favorite requests, menu results |
+| `140904b90`, `140bc82e0` | `CGameCtnApp::BuddyDo`, `SetServerFavouriteAndUpdateServerInfo` | Master server requests and the buddy error message |
+| `14096ac1e`, `14096b1f9` | Menu results 9 and 10 in `CGameCtnApp::UpdateGame` | Map lookup and score check for `#score`, official campaign lookup for `#opponent` and `#campaign` |
+| `140a9f8c0`, `140a8bf40` | `CGameManiaPlanet::UpdateGame_ExecMenuResult`, `LoadAndSetupManiaTitle` | Title menu pages, refusal without a title |
+| `140a7f3b0`, `140e83850` | `CGameManiaPlanet::CmdLineUrlMptp_MenuStations`, `CGameManiaPlanetMenuStations::CmdLineUrlMptp_MenuStations` | Stations pages and parameters |
+| `140a7f420`, `140a93560` | `CGameManiaPlanet::CmdLineUrlMptp_OpenStore`, `Operation_BuyTitle` | Store mode and title |
+| `140a7ee70` | `CGameManiaPlanet::CmdLineUrlMptp_Channel` | `JoinChannel` plugin events |
+| `1408e2670` | `CGameApp::AddUrlLinkToProcess` | Queues links without a command for the manialink browser |
 | `140a99e50` | `CGameManiaPlanet::Start` | Titles |
 | `140a878c0` | `CGameManiaPlanet::InitAfterProfiles` | Pack creation, shadows, video, skin chooser |
 | `140e7c2a0` | `CGameEditorPacks::MenuCreatePack` | Looks up the title ID and starts the rebuild |

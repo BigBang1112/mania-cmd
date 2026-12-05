@@ -99,46 +99,74 @@ Opens an existing file. The game recognizes replay and map classes and sends the
 
 Opens a `trackmania://` link, or a command starting with `#`. It also accepts `maniaplanet://` as a link scheme and **forces the game into a window**.
 
-| Command | Action |
+| Command | What the game does with it |
 |---|---|
 | `#join=<server>` | Join as a player |
 | `#spectate=<server>` | Join as a spectator |
 | `#qjoin=<server>` | Join as a player, skipping the server confirmation screen |
 | `#qspectate=<server>` | Join as a spectator, skipping the server confirmation screen |
-| `#addbuddy=<login>` | Add a buddy |
-| `#invitebuddy=<login>` | Invite a buddy |
-| `#addfavorite=<server>` | Add a favorite server. `#addfavourite=` works too. |
-| `#score=<value>` | Start a direct score challenge |
-| `#opponent=<value>` | Start the campaign against an opponent |
-| `#campaign=<value>` | Play a campaign |
-| `#openstore=<value>` | Open the store. A `:0`, `:1` or `:2` suffix selects the mode. |
-| `#menustations=<value>` | Open the stations menu |
-| `#menutitle=<value>` | Open a title's menu |
-| `#channel=<value>` | Open a channel |
-| `#channel_server=<value>` | Join a channel server |
-| `#channel_server_spectate=<value>` | Spectate a channel server |
+| `#channel_server=<server>` | Same join path as `#join` |
+| `#channel_server_spectate=<server>` | Same join path as `#spectate` *(inferred)* |
+| `#addbuddy=<login>` | Add a buddy. A `*remove*` prefix on the login removes the buddy instead. |
+| `#invitebuddy=<email>` | Invite someone by email. An invalid address shows "This email address is not valid: %1". |
+| `#addfavorite=<server>` | Mark a server as a favorite and refresh its information. `#addfavourite=` works too. |
+| `#score=<nickname>:<map>:<number>:<number>@<title>` | Play a map against a score. The map must be one you have: otherwise the game shows "You need to have map %1 to execute this request." |
+| `#opponent=<value>:<map>:<value>@<title>` | Play a map of the official campaign. Otherwise the game shows "%1 is not part of the official campaign." |
+| `#campaign=<map>@<title>` | Same as `#opponent`, with only the map name. With no map name, it opens the campaign of the title. |
+| `#menutitle=<page>@<title>` | Open a page of the title's menu: empty, `main` or `home` for the main page, `solo`, `local`, `internet` or `editors`. Any other page is ignored. Without `@<title>`, the current title is used. |
+| `#menustations=<value>` | Activate the stations menu *(what the value selects was not traced)* |
+| `#openstore=<title>:<mode>` | Start the store operation for a title, or the current title if `<title>` is empty. `<mode>` is `0`, `1` or `2`; any other value counts as `0`. *(What the store shows was not traced.)* |
+| `#channel=<id>` | Send a `JoinChannel` event to the system overlay's `Channels` layer. Nothing is visible unless that layer exists and handles it *(not traced)*. |
 
-These are the commands the dispatcher recognizes, not a guarantee that every destination is available in this build. Server links use the same address parser as [Joining](#joining).
+Server values use the same address parser as [Joining](#joining). The join commands, `#channel_server` and `#channel_server_spectate` cancel any operation in progress, then queue a join.
 
-A `trackmania://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed).
+**Most other commands return to the main menu first, then run there.** `#addbuddy` only does this when a menu is open; in-game, it hands the login to the chat's buddy list. The queued action runs when the main menu is shown. That's also when the game checks the title for `#score`, `#opponent` and `#campaign`:
+
+- They need `@<title>`. Without it, the game shows "Could not determine the title to use." and drops the action.
+- With it, the game loads that title first. If the title doesn't load, the action is dropped.
+
+**Buddy, invite and favorite commands go through the legacy ManiaPlanet master server.** A buddy request that fails shows "Cannot update the buddy list:" with the reason. Whether that server still answers for Trackmania wasn't checked.
+
+A `trackmania://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed). The game only queues such a link when a manialink browser exists. *(What happens to the queued link was not traced.)*
 
 ### `/directlink=<value>`
 
-The startup helpers read this as text, separately from `/url`. They can save it into `directlink.txt` or read that file when the option is empty. The later handling of the value wasn't fully traced.
+Opens one of the game's direct destinations, separately from `/url`. The game's Windows taskbar jump list uses it: the game creates shell links that start the executable with `"/directlink=<value>"`, with labels such as `Track of the day` and `Join matchmaking`.
+
+The value is a serialized `NSysPlatform::SDirectLink` record, not a plain destination name. The jump list code escapes `"` as `\"` inside it. The record has these fields:
+
+| Field | Values |
+|---|---|
+| `Type` | `JoinServer`, `EditNewMap`, `OfficialCampaign`, `TrackOfTheDay`, `Ranked`, `Royal`, `ArcadeServer`, `Hotseat`, `Splitscreen`, `Garage`, `JoinSession` or `MainUserSignOutFirstParty` |
+| `JoinServer_ServerId`, `JoinServer_Role` | The server to join, and `Player` or `Spectator` |
+| `JoinSession_SessionId`, `JoinSession_IsFirstPartySession`, `JoinSession_Context` | The session to join |
+
+The exact text layout of the record wasn't traced, so no example is given.
+
+- At startup, the game creates a 4 KB shared memory block and an event, both named `directlink`. It then reads `/directlink`. If that's empty, it reads `directlink.txt` instead and then removes the file *(inferred)*. A non-empty value is parsed and queued.
+- While running, the game polls the `directlink` event. When it's signaled, the game parses the text in the shared memory block, clears the block and resets the event.
+- A separate routine writes a value shorter than 4,096 bytes into the block and signals the event. This lets another process pass a direct link to the running game. Its callers weren't recovered.
+- Another routine saves the `/directlink` value into `directlink.txt`. The folder that holds `directlink.txt` wasn't traced.
 
 ## Account
 
 | Argument | Description |
 |---|---|
-| `/profile=<name>` | Profile to use |
-| `/login=<login>` | Account login, read into the startup account settings |
-| `/password=<password>` | Account password |
-| `/validation=<code>` | Validation code, stored at startup *(not traced)* |
-| `/nickname=<name>` | Nickname, read into the startup account settings |
-| `/uplayemail=<email>` | Uplay email. If given without a password, the startup code can prompt for one. |
-| `/uplaypassword=<password>` | Uplay password, read into the startup account settings *(not traced)* |
+| `/profile=<name>` | Profile to use. Also names a profile the game creates automatically. |
+| `/login=<login>` | Legacy ManiaPlanet login, see below |
+| `/password=<password>` | Legacy ManiaPlanet password, see below |
+| `/validation=<code>` | Legacy validation code, see below |
+| `/nickname=<name>` | Display name of the local player |
+| `/uplayemail=<email>` | If given without `/uplaypassword`, the game asks for the UPlay password at startup. Nothing else reads it. |
+| `/uplaypassword=<password>` | Stored, but nothing reads it afterwards |
 
-These reads don't establish which arguments can sign in to a current account through Ubisoft Connect.
+**None of these arguments sign in to Ubisoft Connect.** No code passes them to the Uplay or Ubisoft services sign-in. They're left over from ManiaPlanet:
+
+- When the main user connects, `/login` replaces the login of the platform user, and `/nickname` replaces the display name. A login from the master server account takes priority over `/login`.
+- A profile the game creates automatically is named after `/profile`, then `/login`, then the Windows user name.
+- `/login`, `/password` and `/validation` prefill the legacy ManiaPlanet connect dialog (`FrameDialogConnect`). The game only opens it after a failed connection, when the player answers **Retry** to "You are not connected to the Internet." With `/windowless` or `/inputless`, the game skips that question and stays offline.
+- Confirming the dialog does nothing with the values. The dialog checks that the login and password contain valid characters and have a valid length. The game then calls an empty routine and erases the login, password and validation fields.
+- After a failed connection, the game also clears `/login` and `/password`.
 
 ## Joining and hosting
 
@@ -214,10 +242,12 @@ Every JSON summary has `ClassId`, an eight-digit hexadecimal string, and `ClassN
 
 | Option text | Output |
 |---|---|
-| `MLData` | Ghost data as text, including numeric rows and a keyboard/controller label |
-| `Inputs` | Recorded input samples as comma-separated rows for gas, brake, steer and steerlock |
+| `MLData` | The ghost's login on the first line, then one `gas, brake, steer` row per recorded input sample |
+| `Inputs` | Four comma-separated lines, `<login>.Gas`, `<login>.Brake`, `<login>.Steer` and `<login>.Steerlock`, each followed by one value per input sample |
 
-The tool checks for `MLData` before `Inputs`. Both branches reject other Gbx classes.
+The option text only has to contain `MLData` or `Inputs`, and the match is case-sensitive. The tool checks for `MLData` before `Inputs`. Both branches reject other Gbx classes.
+
+After the `MLData` rows, the tool prints `keyboard` or `controller` to standard output, **even when `/outfile` names a file**. It prints `keyboard` when the steer values add up to a whole number, and `controller` otherwise. If the ghost's input data is older than the supported format, the tool reports `unsupported file type` on standard error and fails.
 
 ### `/resavegbx=<file>`
 
@@ -326,7 +356,7 @@ Kiosk mode is a restricted setup for shared computers, such as public demo stati
 
 ### `/singleinst`
 
-Sets the single-instance flag. The startup handoff to an existing process wasn't fully traced.
+**Has no effect in this build.** The single-instance flag is already on when the application object is created, and the switch only sets it again. `/singleinst=0` doesn't turn it off, because a false value leaves the flag unchanged. No reader of the flag was found in the application and game startup routines.
 
 ### `/windowtitle=<text>`
 
@@ -334,7 +364,7 @@ Sets the single-instance flag. The startup handoff to an existing process wasn't
 
 ### `/nodaemon`
 
-Clears the application's daemon flag. Whether this changes normal startup wasn't traced.
+Clears the application's daemon flag. The flag is already clear when the application object is created, so this only matters if other startup code sets it first. Whether anything does wasn't traced.
 
 ## Paths and files
 
@@ -419,7 +449,7 @@ Turns off application logging and also changes the network logging setting. Supp
 
 ### `/logfilename=<file>`
 
-Reads an application log filename. The code that chooses the final filename wasn't fully traced.
+Stores a filename in the application object *(not traced)*. Apart from the object's constructor and cleanup, no code in the application startup routines reads the stored value back, so how it affects the log is unknown.
 
 ## NextCmdLine.txt
 
@@ -429,10 +459,8 @@ The normal launch and relaunch callers were not established in this build. Don't
 
 ## Open questions
 
-- Which legacy account options the current Ubisoft sign-in flow actually uses.
-- Which recognized links reach a visible destination in this build.
-- What each column in the `MLData` ghost export represents.
-- The exact single-instance handoff, final log filename and relaunch flow. Ghidra didn't recover all of early Windows startup as a coherent function.
+- What reads the stored `/logfilename` value, and what the final log filename is.
+- The text layout of an `SDirectLink` value, which code sends a direct link to a running game, and the relaunch flow. Ghidra couldn't decode those parts of the code, nor all of early Windows startup as a coherent function.
 
 ## Where this comes from
 
@@ -448,12 +476,35 @@ The normal launch and relaunch callers were not established in this build. Don't
 | `140aa3220` | `CGbxApp::Init1` | Early file tool dispatch and startup initialization |
 | `140aa9a70` | `Dedicated_ParseGbx` | Inputs, JSON and output handling |
 | `140aabb20`, `140aabe60` | Ghost export helpers | `MLData` and `Inputs` text outputs |
+| `140cfac50` | `CGameCtnGhost` class registration | `GhostLogin` at offset `0x110`, the export header |
 | `140aab650`, `140aac520`, `140aaeaf0` | Early file helpers | Resave Gbx, optimize skin, strip pack |
 | `140b67430`, `140b67740` | `CGameCtnApp::CmdLineFile_Open` | File lookup, cache copy, map and replay dispatch |
 | `140aed390`, `140aecaa0` | Game URL setup and dispatcher | Link scheme and commands |
 | `140aec770` | `CGameApp::CmdLineParseJoinServerString` | Join string format |
-| `1408f70c0`, `1408f7370` | Direct-link helpers | Reads and writes `directlink.txt` |
+| `140aec9c0`, `140cca110`, `140cca3c0`, `140cca4b0`, `140ccb4c0` | Join link handlers | Join, spectate and channel server commands cancel the current operation and queue a join |
+| `140b66d60`, `140b66df0`, `140b66e20` | Buddy, invite and favorite link handlers | Return to the main menu and queue the action |
+| `140b66e50`, `140b67040`, `140b671a0` | Score, opponent and campaign link handlers | Argument parsing, return to the main menu |
+| `14101a0e0`, `14101b1f0` | `CGameCtnMenusManiaPlanet::DoMenus`, `LaunchManiaCodeAction` | Run queued link actions on the main menu: title check, buddy, invite and favorite requests, menu results |
+| `140b56590` | `CGameCtnApp::BuddyDo` | Master server buddy request and its error message |
+| `140b7ee60`, `140b7f29d` | Menu results 9 and 10 in `CGameCtnApp::UpdateGame` | Local map lookup for `#score`, official campaign lookup for `#opponent` and `#campaign` |
+| `140b67250`, `140cbd150` | `#menutitle` handler, `CGameManiaPlanet::UpdateGame_ExecMenuResult` | Page names and the title menu results |
+| `140cca190`, `140f6bfd0` | `#menustations` handler | Stations menu activation |
+| `140cca0d0`, `140ccb230` | `#openstore` handler | Store operation setup |
+| `140cca1e0` | `#channel` handler | `JoinChannel` event to the overlay |
+| `140aee400` | `CGameApp::AddUrlLinkToProcess` | Queues links without a command |
+| `1408f70c0`, `1408f7370` | Direct-link startup and save helpers | Shared memory, event, reads and writes `directlink.txt` |
+| `1408f7570`, `1408f7460` | Direct-link receiver and sender | Polls the event, writes the shared memory |
+| `1408f6850`, `1408f66e0`, `1408f6790` | `SDirectLink` registration and enums | Record fields, types and join roles |
+| `1408ef3f6` | Jump list setup | `"/directlink=` shell link arguments |
+| `140aa2360` | `CGbxApp::CGbxApp` | Single-instance and daemon flag defaults |
 | `140b76b20`, `140b77490` | Game and server startup | Account settings, joining and hosting |
+| `140b5f190` | `CGameCtnApp::OnMainUserConnect` | `/login` and `/nickname` as the local player's login and name |
+| `140b5fda0`, `140b60930` | `CGameCtnApp::FastCreateNewProfile`, `CGameCtnApp::CreateProfileDialog` | Profile name from `/profile`, `/login` or the Windows user |
+| `140b52df0`, `140c9fb90` | `CGameCtnApp::ConnectToInternetAccount`, `CGameCtnMenus::DialogConnect` | Legacy connect dialog prefilled from `/login`, `/password` and `/validation`, then erased |
+| `140ca0ed0` | `CGameCtnMenus::DialogOnlineAccount_OnOk` | Login and password checks when the dialog is confirmed |
+| `140b7ab6f`, `140b7b628` | Connection retry in `CGameCtnApp::UpdateGame` | Retry question and the call to the connect dialog |
+| `140b78ef0` | `UseSilentConnection` | Silent with `/windowless` or `/inputless` |
+| `140b00ce0` | `CGameCtnNetwork::IdentifyOnInternet` | Clears `/login` and `/password` after a failed connection |
 | `140cb8870`, `140cb9420` | Title startup and post-profile initialization | Title selection, pack creation, shadows and video |
 | `140b785c0` | `CGameCtnApp::ShootVideos` | Replay video flow and ghost selection |
 | `140b7bef2`, `141358e90` | Validation dispatch and `CTrackMania::ReplayValidatePath` | Validation input, replay lookup and logging |

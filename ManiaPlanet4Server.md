@@ -1,6 +1,6 @@
 # ManiaPlanet 4 dedicated server command line arguments
 
-Command line arguments of `ManiaPlanetServer.exe` (x86), found by reading its code in Ghidra. The executable's Windows build information reports game version `3.3.0`, build `2019-10-23_20_00` (SVN `97219`). The code also contains an older build string, `2019-10-23_19_00` (SVN `97218`). The server was not run.
+Command line arguments of `ManiaPlanetServer.exe` (x86), found by reading its code in Ghidra. The executable's Windows build information reports game version `3.3.0`, build `2019-10-23_20_00` (SVN `97219`). The code also contains an older build string, `2019-10-23_19_00` (SVN `97218`).
 
 - [Quick reference](#quick-reference)
 - [Syntax](#syntax)
