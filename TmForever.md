@@ -12,7 +12,6 @@ Command line arguments of `TmForever.exe`, found by reading its code in Ghidra. 
 - [Paths and files](#paths-and-files)
 - [Logging](#logging)
 - [Internal](#internal)
-- [Examples](#examples)
 - [Open questions](#open-questions)
 - [Where this comes from](#where-this-comes-from)
 
@@ -267,28 +266,6 @@ Stored *(no reader found)*. The log is set up with an empty file name, so a norm
 ### `/hMapFileAC=<handle>`
 
 A hexadecimal handle of shared memory that the game connects to as the receiving side at startup. The `AC` likely stands for anticheat *(inferred)*. It's meant to be passed by the process that launches the game.
-
-## Examples
-
-These follow from the code and weren't run.
-
-Open a map:
-
-```bat
-TmForever.exe /useexedir "/file=C:\Maps\My Map.Challenge.Gbx"
-```
-
-Join a password protected server as a spectator:
-
-```bat
-TmForever.exe /useexedir /login=YOUR_LOGIN /password=YOUR_PASSWORD /spectate=SERVER_LOGIN /joinpassword=SERVER_PASSWORD
-```
-
-Validate the replays in `Tracks\Replays\ToCheck`:
-
-```bat
-TmForever.exe /useexedir /validatepath=ToCheck
-```
 
 ## Open questions
 

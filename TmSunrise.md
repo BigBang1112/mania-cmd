@@ -6,7 +6,6 @@ Command line arguments of `TmSunrise.exe`, found by reading its code in Ghidra. 
 - [Syntax](#syntax)
 - [General](#general)
 - [Benchmark](#benchmark)
-- [Examples](#examples)
 - [Where this comes from](#where-this-comes-from)
 
 How to read the descriptions:
@@ -99,22 +98,6 @@ Benchmarks the replays in a text file with one name per line. Lines starting wit
 ### `/out=<file>`
 
 The file name for the results of `/bench=<file>`, inside the `Bench` folder. It isn't used with a list, and doesn't enable benchmark mode by itself.
-
-## Examples
-
-These follow from the code and weren't run.
-
-Use another system config and label the window:
-
-```bat
-TmSunrise.exe /config=Other.SystemConfig.Gbx /title=Test
-```
-
-Run the benchmark:
-
-```bat
-TmSunrise.exe /bench
-```
 
 ## Where this comes from
 

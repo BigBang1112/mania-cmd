@@ -17,7 +17,6 @@ Command line arguments of ManiaPlanet, found by reading the code of `ManiaPlanet
 - [Development](#development)
 - [Logging](#logging)
 - [NextCmdLine.txt](#nextcmdlinetxt)
-- [Examples](#examples)
 - [Where this comes from](#where-this-comes-from)
 
 ## Quick reference
