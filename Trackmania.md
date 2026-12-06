@@ -24,7 +24,6 @@ How to read the descriptions:
 
 - No mark: read directly from the code.
 - *(inferred)*: based on names or surrounding code.
-- *(not traced)*: the argument is read, but what happens afterwards wasn't followed.
 
 ## Quick reference
 
@@ -105,8 +104,8 @@ Opens a `trackmania://` link, or a command starting with `#`. It also accepts `m
 | `#spectate=<server>` | Join as a spectator |
 | `#qjoin=<server>` | Join as a player, skipping the server confirmation screen |
 | `#qspectate=<server>` | Join as a spectator, skipping the server confirmation screen |
-| `#channel_server=<server>` | Same join path as `#join` |
-| `#channel_server_spectate=<server>` | Same join path as `#spectate` *(inferred)* |
+| `#channel_server=<server>` | Like `#qjoin`, but ignores the LAN part of `<server>` |
+| `#channel_server_spectate=<server>` | Like `#qspectate`, but ignores the LAN part of `<server>` |
 | `#addbuddy=<login>` | Add a buddy. A `*remove*` prefix on the login removes the buddy instead. |
 | `#invitebuddy=<email>` | Invite someone by email. An invalid address shows "This email address is not valid: %1". |
 | `#addfavorite=<server>` | Mark a server as a favorite and refresh its information. `#addfavourite=` works too. |
@@ -114,9 +113,9 @@ Opens a `trackmania://` link, or a command starting with `#`. It also accepts `m
 | `#opponent=<value>:<map>:<value>@<title>` | Play a map of the official campaign. Otherwise the game shows "%1 is not part of the official campaign." |
 | `#campaign=<map>@<title>` | Same as `#opponent`, with only the map name. With no map name, it opens the campaign of the title. |
 | `#menutitle=<page>@<title>` | Open a page of the title's menu: empty, `main` or `home` for the main page, `solo`, `local`, `internet` or `editors`. Any other page is ignored. Without `@<title>`, the current title is used. |
-| `#menustations=<value>` | Activate the stations menu *(what the value selects was not traced)* |
-| `#openstore=<title>:<mode>` | Start the store operation for a title, or the current title if `<title>` is empty. `<mode>` is `0`, `1` or `2`; any other value counts as `0`. *(What the store shows was not traced.)* |
-| `#channel=<id>` | Send a `JoinChannel` event to the system overlay's `Channels` layer. Nothing is visible unless that layer exists and handles it *(not traced)*. |
+| `#menustations=<page>[?<parameters>]` | Open a page of the stations menu, see below |
+| `#openstore=<title>:<mode>` | Check the title's packages with Nadeo Services, without opening a purchase dialog. Uses the current title if `<title>` is empty. `<mode>` is `0`, `1` or `2`; any other value counts as `0`. Nothing happens while another operation is in progress. |
+| `#channel=<id>[@<title>]` | Send a `JoinChannel` event with the channel and optional title to the `Channels` plugin, and broadcast `maniaplanet.JoinChannel` to the system plugins |
 
 Server values use the same address parser as [Joining](#joining). The join commands, `#channel_server` and `#channel_server_spectate` cancel any operation in progress, then queue a join.
 
@@ -125,28 +124,42 @@ Server values use the same address parser as [Joining](#joining). The join comma
 - They need `@<title>`. Without it, the game shows "Could not determine the title to use." and drops the action.
 - With it, the game loads that title first. If the title doesn't load, the action is dropped.
 
-**Buddy, invite and favorite commands go through the legacy ManiaPlanet master server.** A buddy request that fails shows "Cannot update the buddy list:" with the reason. Whether that server still answers for Trackmania wasn't checked.
+**Buddy, invite and favorite commands go through the legacy ManiaPlanet master server.** They require a login to that server, and buddy and invite requests also need the `Buddies` feature. A buddy request that fails shows "Cannot update the buddy list:" with the reason.
 
-A `trackmania://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed). The game only queues such a link when a manialink browser exists. *(What happens to the queued link was not traced.)*
+`#menustations` first activates the stations menu, or returns to the main menu if it can't switch and a menu is open. An empty value stops there. Otherwise, the page name is case-insensitive:
+
+| Page | Opens |
+|---|---|
+| `channels`, `home`, `store` | The channels page, if the master server provides its URL. The game also sends a `GotoPage` event to the `Channels` plugin and broadcasts `maniaplanet.GotoChannelsPage`, with the page name and the parameters. |
+| `play` | The station for the title given after `?` or `@`, or the preferred station if none is focused |
+| `options` | The options page |
+| `help` | The help page |
+
+For plugin events, the game splits the text after `?` (or `@` if there's no `?`) at `?` or `&`. It takes up to four parameters and removes any `titleUid=` prefix.
+
+A `trackmania://` link without a command is opened as `http://<rest>`, or as `<rest>` unchanged if it starts with `:` (the colon is removed). The game queues it for the in-game manialink browser when one is available. In kiosk mode the link is dropped.
 
 ### `/directlink=<value>`
 
-Opens one of the game's direct destinations, separately from `/url`. The game's Windows taskbar jump list uses it: the game creates shell links that start the executable with `"/directlink=<value>"`, with labels such as `Track of the day` and `Join matchmaking`.
+Opens a destination such as Track of the Day or ranked matchmaking. The Windows taskbar jump list uses this argument instead of `/url`.
 
-The value is a serialized `NSysPlatform::SDirectLink` record, not a plain destination name. The jump list code escapes `"` as `\"` inside it. The record has these fields:
+The value is a JSON object, not just a destination name:
 
 | Field | Values |
 |---|---|
 | `Type` | `JoinServer`, `EditNewMap`, `OfficialCampaign`, `TrackOfTheDay`, `Ranked`, `Royal`, `ArcadeServer`, `Hotseat`, `Splitscreen`, `Garage`, `JoinSession` or `MainUserSignOutFirstParty` |
-| `JoinServer_ServerId`, `JoinServer_Role` | The server to join, and `Player` or `Spectator` |
-| `JoinSession_SessionId`, `JoinSession_IsFirstPartySession`, `JoinSession_Context` | The session to join |
+| `JoinServer_ServerId`, `JoinServer_Role` | The server to join as a string, and `Player` or `Spectator` |
+| `JoinSession_SessionId`, `JoinSession_IsFirstPartySession`, `JoinSession_Context` | The session to join, with the ID as a string |
 
-The exact text layout of the record wasn't traced, so no example is given.
+The parser accepts unquoted keys and single-quoted strings. This example wasn't run:
 
-- At startup, the game creates a 4 KB shared memory block and an event, both named `directlink`. It then reads `/directlink`. If that's empty, it reads `directlink.txt` instead and then removes the file *(inferred)*. A non-empty value is parsed and queued.
-- While running, the game polls the `directlink` event. When it's signaled, the game parses the text in the shared memory block, clears the block and resets the event.
-- A separate routine writes a value shorter than 4,096 bytes into the block and signals the event. This lets another process pass a direct link to the running game. Its callers weren't recovered.
-- Another routine saves the `/directlink` value into `directlink.txt`. The folder that holds `directlink.txt` wasn't traced.
+```bat
+Trackmania.exe "/directlink={Type:'TrackOfTheDay'}"
+```
+
+The startup reader *(inferred)* falls back to `directlink.txt` if `/directlink` is empty. **It deletes `directlink.txt` even if it used the command-line value or the file was read-only.** The folder it reads from wasn't confirmed.
+
+The running game can also receive direct links through shared memory. Under some exit conditions, it saves the argument to `directlink.txt` in the [user directory](#paths-and-files), or the common data directory if there's no user directory.
 
 ## Account
 
@@ -210,7 +223,7 @@ These go with it:
 | `/start_map_index=<number>` | Sets the next map index after the hosting settings are loaded |
 | `/serverplugin=<script>` | Reads a server plugin script name in the network configuration |
 | `/allowoutdatedlightmaps` | Lets the server accept maps it would reject with `Map lightmap is not up to date` |
-| `/consolededicatedserver` | Selects dedicated-server handling in network initialization *(not traced)* |
+| `/consolededicatedserver` | Enables the multiplayer Internet play-time limit. Ban commands still disconnect players but don't add them to the ban list. |
 
 ## Titles
 
@@ -276,7 +289,7 @@ Validates a replay, a ghost or a folder of them instead of going to the menus, t
 
 ### `/checksolorecords`
 
-This switch is read by the replay validator. It changes how validation treats the recorded race settings *(not traced)*. It doesn't start validation by itself.
+With `/validatepath`, the native validator keeps the current race settings instead of applying the ghost's saved settings. It logs a mismatch and skips a check that rejects some scripted race settings. The switch doesn't start validation on its own.
 
 ### `/generatescriptdoc=<file>`
 
@@ -364,7 +377,7 @@ Kiosk mode is a restricted setup for shared computers, such as public demo stati
 
 ### `/nodaemon`
 
-Clears the application's daemon flag. The flag is already clear when the application object is created, so this only matters if other startup code sets it first. Whether anything does wasn't traced.
+Clears the application's daemon flag. It starts out clear, and no code that sets it was found in the application startup routines checked.
 
 ## Paths and files
 
@@ -406,9 +419,9 @@ Sets the startup offline flag. The explicit switch also sets the LAN flag used b
 | Argument | Description |
 |---|---|
 | `/proxy=<url>` | Forced HTTP proxy |
-| `/ubiservices_proxy` | Sets a separate switch for the Ubisoft services proxy *(not traced)* |
+| `/ubiservices_proxy` | Also uses the host and port from `/proxy=<url>` for Ubisoft Services. Does nothing without a proxy URL. |
 | `/lan` | Besides LAN joining, selects LAN network settings |
-| `/loopback` | Sets the loopback mode in the network configuration *(not traced)* |
+| `/loopback` | Connects the host to its own server through `127.0.0.1` instead of handling the host's game messages directly |
 
 ## Development
 
@@ -438,18 +451,18 @@ Loads a startup script from `Scripts\` in the user directory. The game tries to 
 | `/record_session` | Passes a session recording flag to the startup recorder |
 | `/videosource`, `/videosource=<text>` | Enables the video source path in startup. The value is read separately from the presence check. |
 | `/videosource_only_screenblocks` | Changes screen-block handling with `/videosource` |
-| `/ads_score` | Presence. Changes ad-related startup settings *(not traced)*. |
+| `/ads_score` | Presence. Enables an ad debug view in some map editor modes, including boxes around ad surfaces. |
 | `/ads_staging`, `/ads_dev`, `/ads_debuglog` | Presence. Set ad environment or logging flags only if an account feature is enabled. If both environments are given, `/ads_dev` takes priority. |
 
 ## Logging
 
 ### `/nologs`
 
-Turns off application logging and also changes the network logging setting. Suppresses `ValidateLog.txt` when validating replays. The system configuration routine still constructs and sends its command-line message to the logger before it applies its own `/nologs` check.
+Turns off application logging and changes the network logging setting. Skips `Logs\ConsoleLog.<pid>.txt` at startup and `ValidateLog.txt` when validating replays. The system configuration still sends the parsed command line to the logger before its own `/nologs` check.
 
 ### `/logfilename=<file>`
 
-Stores a filename in the application object *(not traced)*. Apart from the object's constructor and cleanup, no code in the application startup routines reads the stored value back, so how it affects the log is unknown.
+**Doesn't set the log filename in this build.** The game stores the value but doesn't pass it to the logger. The logger gets the user directory, or the common data directory if there's no user directory.
 
 ## NextCmdLine.txt
 
@@ -459,8 +472,9 @@ The normal launch and relaunch callers were not established in this build. Don't
 
 ## Open questions
 
-- What reads the stored `/logfilename` value, and what the final log filename is.
-- The text layout of an `SDirectLink` value, which code sends a direct link to a running game, and the relaunch flow. Ghidra couldn't decode those parts of the code, nor all of early Windows startup as a coherent function.
+- What filename the logger picks for the main log.
+- What triggers the `directlink.txt` save and which folder the game reads it from on launch or relaunch.
+- Whether the legacy master server still handles buddy, invite and favorite requests in Trackmania.
 
 ## Where this comes from
 
@@ -473,7 +487,11 @@ The normal launch and relaunch callers were not established in this build. Don't
 | `1408f8a10` | Command-line log formatter | Redacts values when the name contains `password` |
 | `140aa28d0` | `CGbxApp::ApplyCommandLineArgs` | Core application options |
 | `140101eb0` | `CGbxGame::ApplyCommandLineArgs` | Benchmark, video and proxy options |
+| `140313aab` | Ubisoft Services setup | Uses the `/proxy` host and port only if `/ubiservices_proxy` is on and the URL isn't empty |
 | `140aa3220` | `CGbxApp::Init1` | Early file tool dispatch and startup initialization |
+| `140aa3080`, `140119ab0` | `CGbxApp::Log_SetOutputFile` and the logger's output routine | Log folder and empty filename; `/logfilename` isn't passed |
+| `140aa40dd`, `140aa41d4` | Console log in `CGbxApp::Init1` | `Logs\ConsoleLog.<pid>.txt`, skipped with `/nologs` |
+| `1409650cc` (2020-04-01 build) | Console log setup | `GetCurrentProcessId` in the matching code, the basis for the inferred PID in this build |
 | `140aa9a70` | `Dedicated_ParseGbx` | Inputs, JSON and output handling |
 | `140aabb20`, `140aabe60` | Ghost export helpers | `MLData` and `Inputs` text outputs |
 | `140cfac50` | `CGameCtnGhost` class registration | `GhostLogin` at offset `0x110`, the export header |
@@ -481,23 +499,37 @@ The normal launch and relaunch callers were not established in this build. Don't
 | `140b67430`, `140b67740` | `CGameCtnApp::CmdLineFile_Open` | File lookup, cache copy, map and replay dispatch |
 | `140aed390`, `140aecaa0` | Game URL setup and dispatcher | Link scheme and commands |
 | `140aec770` | `CGameApp::CmdLineParseJoinServerString` | Join string format |
-| `140aec9c0`, `140cca110`, `140cca3c0`, `140cca4b0`, `140ccb4c0` | Join link handlers | Join, spectate and channel server commands cancel the current operation and queue a join |
+| `140aec9c0`, `140cca110`, `140cca3c0`, `140cca4b0`, `140ccb4c0` | Join link handlers | Join, spectate and channel server commands cancel the current operation and queue a join. Channel server commands pass the quick flag and no LAN. |
+| `140ce8e30`, `14101ac60` | `Internal_NewAndInitManiaCodeGameActionJoinServer`, `CGameCtnMenusManiaPlanet::DoJoinServerAction` | Join action fields, quick flag as a silent join |
 | `140b66d60`, `140b66df0`, `140b66e20` | Buddy, invite and favorite link handlers | Return to the main menu and queue the action |
 | `140b66e50`, `140b67040`, `140b671a0` | Score, opponent and campaign link handlers | Argument parsing, return to the main menu |
 | `14101a0e0`, `14101b1f0` | `CGameCtnMenusManiaPlanet::DoMenus`, `LaunchManiaCodeAction` | Run queued link actions on the main menu: title check, buddy, invite and favorite requests, menu results |
-| `140b56590` | `CGameCtnApp::BuddyDo` | Master server buddy request and its error message |
+| `140b56590` | `CGameCtnApp::BuddyDo` | Master server connection, `Buddies` feature and errors |
 | `140b7ee60`, `140b7f29d` | Menu results 9 and 10 in `CGameCtnApp::UpdateGame` | Local map lookup for `#score`, official campaign lookup for `#opponent` and `#campaign` |
 | `140b67250`, `140cbd150` | `#menutitle` handler, `CGameManiaPlanet::UpdateGame_ExecMenuResult` | Page names and the title menu results |
-| `140cca190`, `140f6bfd0` | `#menustations` handler | Stations menu activation |
-| `140cca0d0`, `140ccb230` | `#openstore` handler | Store operation setup |
-| `140cca1e0` | `#channel` handler | `JoinChannel` event to the overlay |
+| `140cca190`, `140f6bfd0` | `#menustations` handler | Stations menu activation, page names, parameters and plugin events |
+| `140f6bae0`, `140f65ee0`, `140f6bcf0` | `OnShowManialinkMenu`, `GetUrlForMenuManiaPlanetMainPage`, `OnShowPlay` | Page URL shortcuts and defaults, station focus |
+| `140aecd60`, `140cca0d0`, `140ccb230`, `140ccbb30` | `#openstore` handler and dispatcher | Mode parsing and operation setup |
+| `140cc9870`, `140b06450`, `140ca96a0` | Store operation and purchase dialog | Modes `1` and `2` stop after the package check. The dialog needs a price and an account without access. |
+| `140b05e50`, `140cb6fc0`, `140cb7190`, `140cb7430`, `140cb7570` | `CGameCtnNetwork::GetTitlePackagesInfos` and its Nadeo Services task | Package details; reports access with no price or follow-up URL |
+| `140cabab0` | `CGameCtnMasterServer::FavouriteAddOrRemove` | Favorite request through the logged-in master server account |
+| `1403546f0`, `140317320`, `14034b590` | Master server address default and setup | Empty host by default, `masterserver_init_url` from `NadeoServicesParameters` |
+| `140bc0c90` | `CGameNetwork::InitNet` | `[Game] using masterserver:` log line |
+| `140cca1e0` | `#channel` handler | `JoinChannel` and `maniaplanet.JoinChannel` events |
+| `141037750`, `141037be0`, `140bbcd40` | Plugin interface lookup, interface and overlay event queues | `Channels` interface by name, event names and values |
+| `140bbb010`, `140f75da0` | `CGameSystemOverlay::Plugins_Update`, `CGameManiaplanetPlugin::Update_PreScript` | Events delivered to system plugins as `ExternalCustomEvent` |
 | `140aee400` | `CGameApp::AddUrlLinkToProcess` | Queues links without a command |
-| `1408f70c0`, `1408f7370` | Direct-link startup and save helpers | Shared memory, event, reads and writes `directlink.txt` |
+| `140aee630`, `140ce55d0`, `140bd55f0`, `140bd5b30` | `CGameApp::UrlLinksCheck`, `UrlLinkProcess`, `CGameManialinkBrowser::GoToUrl` | Opens queued links in the manialink browser or the system browser |
+| `1408f70c0`, `1408f7370` | Direct-link read and save helpers | Shared-memory setup and `directlink.txt` handling. No caller was found for the read helper. |
+| `1408f6d90`, `1408f6f10`, `1408ebca0` | `directlink.txt` path and delete helpers | Clears the read-only attribute before deleting |
+| `140aa8c90`, `140aa8d7e`, `1408f5c20` | Windows exit path | Conditional save in the user or common data directory |
+| `140934df0`, `140934440`, `1409316f0` | Direct-link text parser | Lenient JSON and field lookup by name |
 | `1408f7570`, `1408f7460` | Direct-link receiver and sender | Polls the event, writes the shared memory |
 | `1408f6850`, `1408f66e0`, `1408f6790` | `SDirectLink` registration and enums | Record fields, types and join roles |
 | `1408ef3f6` | Jump list setup | `"/directlink=` shell link arguments |
 | `140aa2360` | `CGbxApp::CGbxApp` | Single-instance and daemon flag defaults |
 | `140b76b20`, `140b77490` | Game and server startup | Account settings, joining and hosting |
+| `140af1cc0`, `140b2f170`, `140bc9220`, `140bc9610` | Network initialization, play-time limit and ban handling | `/consolededicatedserver` enables the limit and skips the ban-list entry, not the disconnect |
 | `140b5f190` | `CGameCtnApp::OnMainUserConnect` | `/login` and `/nickname` as the local player's login and name |
 | `140b5fda0`, `140b60930` | `CGameCtnApp::FastCreateNewProfile`, `CGameCtnApp::CreateProfileDialog` | Profile name from `/profile`, `/login` or the Windows user |
 | `140b52df0`, `140c9fb90` | `CGameCtnApp::ConnectToInternetAccount`, `CGameCtnMenus::DialogConnect` | Legacy connect dialog prefilled from `/login`, `/password` and `/validation`, then erased |
@@ -508,6 +540,7 @@ The normal launch and relaunch callers were not established in this build. Don't
 | `140cb8870`, `140cb9420` | Title startup and post-profile initialization | Title selection, pack creation, shadows and video |
 | `140b785c0` | `CGameCtnApp::ShootVideos` | Replay video flow and ghost selection |
 | `140b7bef2`, `141358e90` | Validation dispatch and `CTrackMania::ReplayValidatePath` | Validation input, replay lookup and logging |
+| `14135a7e9`, `141337200`, `141338089` | Title-core validation call and native input validator | Passes `/checksolorecords`, keeps current settings, and skips a scripted-settings check |
 | `140eb3d60`, `140eb2e80` | Benchmark runner and replay list handler | Graphics benchmark and list rewrites |
 | `140eb0f90` | `CGameCtnBench::FpsSnapSaveResult` | Benchmark result filename |
 | `140cce0f0` | `CGameManiaPlanet::ComputeAllChallengeShadowsByTitle` | Lightmap options, defaults and map updates |
@@ -517,7 +550,9 @@ The normal launch and relaunch callers were not established in this build. Don't
 | `140b13d10` | `CGameCtnNetwork::Updater_ComputeFilesToProcess` | Updater switches and full-check path |
 | `140af0530`, `140942010` | Vision configuration and viewport creation | Script docs, null viewport |
 | `140bc1080`, `140bc29b0` | Network configuration | Logging, loopback and LAN |
+| `140bcf209`, `1402ff510`, `140bcdb90` | Local server setup and `CGameNetwork::SendToServer` | `/loopback` uses the loopback address and sends the host's game messages through the network client |
 | `140bbb010`, `1401027d0` | Plugin update and startup script routines | Extra plugins and startup scripts |
+| `140b4f884`, `1412a1d00`, `1407b88d5` | Startup, map editor and ad rendering | `/ads_score` enables the editor's ad debug display |
 | `140aa7120`, `140aa7170` | `GetNextCmdLineFileName`, `ReadNextCmdLine` | One-shot command line file |
 
 The argument list comes from string references, decompiled consumers and a byte-by-byte search of executable memory blocks for direct calls to the argument getters, including calls Ghidra didn't disassemble. Argument names built at runtime or read by a different parser can escape that scan. A few transferred Ghidra names don't match what the code does, so the table uses the address and the observed role for those routines.
