@@ -1,6 +1,6 @@
 # TrackMania Forever command line arguments
 
-Command line arguments of `TmForever.exe`, found by reading its code in Ghidra. None of them were tested by running the game.
+Command line arguments of `TmForever.exe` (32-bit), version `2.11.26`, build `2010-03-15`. The descriptions come from reading its code in Ghidra, not from running the game.
 
 - [Quick reference](#quick-reference)
 - [Syntax](#syntax)
@@ -12,15 +12,7 @@ Command line arguments of `TmForever.exe`, found by reading its code in Ghidra. 
 - [Paths and files](#paths-and-files)
 - [Logging](#logging)
 - [Internal](#internal)
-- [Open questions](#open-questions)
 - [Where this comes from](#where-this-comes-from)
-
-How to read the descriptions:
-
-- No mark: read directly from the code.
-- *(inferred)*: based on names or surrounding code.
-- *(no reader found)*: the value is stored, and a search of the likely code found nothing that reads it. This doesn't prove that it's unused.
-- *(not traced)*: the argument is read, but what happens afterwards wasn't followed.
 
 ## Quick reference
 
@@ -31,7 +23,7 @@ How to read the descriptions:
 | `/profile` | Text | Profile to select |
 | `/login` | Text | Account login |
 | `/password` | Text | Account password |
-| `/validation` | Text | Account validation value |
+| `/validation` | Text | Online account validation code |
 | `/nickname` | Text | Nickname |
 | `/join` | Text | Server to join as a player |
 | `/spectate` | Text | Server to join as a spectator |
@@ -39,27 +31,27 @@ How to read the descriptions:
 | `/joinpassword` | Text | Server password |
 | `/serverpassword` | Text | Server password, if there's no `/joinpassword` |
 | `/lan` | Switch | LAN mode |
-| `/silent` | Switch | Skip the intro |
+| `/silent` | Switch | Skip the startup intro |
 | `/team` | Text | Team to request |
 | `/bench` | Presence, file | Benchmark, then exit |
 | `/list_benchs` | File | Benchmark a list of replays, **write the results into the list**, then exit |
 | `/out` | File | File name of the benchmark results |
 | `/shootvideo` | File | Shoot the video of a replay, then exit |
 | `/validatepath` | File | Validate replays, then exit |
-| `/checksolorecords` | File | No use of it was found |
+| `/checksolorecords` | File | Stored; doesn't start replay validation |
 | `/computeallshadows` | Switch | Compute the shadows of Stadium maps, then exit |
 | `/windowless` | Switch | No window, with a console |
 | `/singleinst` | Switch | Reuse the running game |
 | `/title` | Text | **No effect**, overwritten during startup |
-| `/nodaemon` | Switch | No use of it was found |
+| `/nodaemon` | Switch | Clears a startup flag with no known effect |
 | `/useexedir` | Switch | Run in the exe directory |
 | `/config` | File | System config file |
 | `/ini` | File | Replacement for `Nadeo.ini` |
 | `/userdir` | File | User directory |
 | `/noscancache` | Switch | Skip the file scan cache |
-| `/logfilename` | File | No use of it was found |
-| `/nologs` | Switch | Clears a network flag |
-| `/hMapFileAC` | Text | Internal shared memory handle |
+| `/logfilename` | File | Doesn't name the log file in this build |
+| `/nologs` | Switch | Leaves the console log off; doesn't suppress replay validation logs |
+| `/hMapFileAC` | Text | Shared-memory handle for the network tunnel |
 
 ## Syntax
 
@@ -87,7 +79,7 @@ TmForever.exe /switch /name=value "/name=value with spaces"
 A switch is off if its value is `0`, `false`, `no`, `n`, `f` or starts with `disab` (case-insensitive). Anything else turns it on, including an empty value and `off`.
 
 > [!WARNING]
-> The game keeps its whole command line in its log buffer. A normal run doesn't create a log file, but **a crash log gets that buffer**, with the value of `/password` in plain text. Check crash logs before sharing them.
+> The game keeps its whole command line in its log buffer. **Crash logs include that buffer**, with `/password` and `/validation` in plain text. Check crash logs before sharing them.
 
 ## Opening files and links
 
@@ -130,7 +122,7 @@ A `#quit` command is defined in the executable, but never handled.
 | `/profile=<name>` | Selects this profile |
 | `/login=<login>` | Account login. It goes through the login character filter. |
 | `/password=<password>` | Account password |
-| `/validation=<value>` | Stored as the account validation value *(not traced)* |
+| `/validation=<code>` | Online account validation code. The game converts it to uppercase and includes it in the master-server sign-in request. If the connection dialog uses saved credentials, a nonempty profile code takes priority. |
 | `/nickname=<name>` | Nickname, ignored if empty |
 
 ## Joining a server
@@ -148,7 +140,7 @@ These go with them:
 | `/joinpassword=<password>` | Server password |
 | `/serverpassword=<password>` | Used if `/joinpassword` is empty or missing |
 | `/lan` | LAN mode |
-| `/silent` | Skips the intro. Other effects are *(not traced)*. |
+| `/silent` | Skips the startup intro. No use of this switch was found in the server join flow. |
 | `/team=<team>` | `0` or `blue`, `1` or `red`. The color names are case-insensitive. |
 
 `<server>` is a login or an address such as `192.168.1.10:2350`. Unlike in links, it **isn't split** into `address:password:lan`, so use `/joinpassword` and `/lan` for those.
@@ -197,14 +189,14 @@ Validates a replay, or all replays in a folder.
 
 ### `/checksolorecords=<file>`
 
-Passed to the game as a file name *(no reader found)*. `/validatepath` doesn't use it. In ManiaPlanet, the argument with this name is a switch instead.
+Reads and stores a file name. No code that uses it was found in startup or replay validation. It doesn't start validation on its own, and `/validatepath` doesn't use it.
 
 ### `/computeallshadows`
 
 Computes the shadows of the **Stadium** maps that don't have an up-to-date shadow cache, instead of showing the main menu, then exits.
 
 - Lightmaps have to be enabled and supported.
-- After a map, the game can ask `Are shadows ok ?` for 5 seconds. One of the answers deletes the new cache file, likely "No" *(inferred)*.
+- After a map, the game can ask `Are shadows ok ?` for five seconds. **Choosing No deletes the new lightmap cache.** If you don't answer, the game keeps the cache and continues.
 
 ## Window and process
 
@@ -222,7 +214,7 @@ If a game window already exists, focuses it, sends it `/url` (or `/file` if ther
 
 ### `/nodaemon`
 
-Clears a flag that is on by default *(no reader found)*.
+Clears an application flag that's on by default. No code that reads the flag was found in Windows startup or application initialization.
 
 ## Paths and files
 
@@ -253,28 +245,19 @@ Doesn't load or update the file scan caches, `Game.FidCache.Gbx` and `User.FidCa
 
 ### `/nologs`
 
-- For the application, it sets a flag that is already on by default, so the per-process console log is off either way.
-- For the network, it clears a flag *(not traced)*.
-- It doesn't prevent `ValidateLog.txt`.
+- For `ConsoleLog.<pid>.txt` it changes nothing, as that log is already off by default.
+- Clears a network flag. No reader was found in the network logging routines.
+- It doesn't prevent `ValidateLog.txt` or crash logs.
 
 ### `/logfilename=<file>`
 
-Stored *(no reader found)*. The log is set up with an empty file name, so a normal run has no log file. Only the crash handlers create one.
+**Doesn't set the log filename in this build.** The game stores the value but starts its logger with an empty filename, so it doesn't create a regular log file. Crash handlers choose their own file names.
 
 ## Internal
 
 ### `/hMapFileAC=<handle>`
 
-A hexadecimal handle of shared memory that the game connects to as the receiving side at startup. The `AC` likely stands for anticheat *(inferred)*. It's meant to be passed by the process that launches the game.
-
-## Open questions
-
-These need a run of the game or more tracing:
-
-- What the master server connection does with `/validation`.
-- Whether `/silent` does more than skip the intro.
-- What the network flag of `/nologs` controls.
-- What is sent through the shared memory of `/hMapFileAC`.
+An internal option for a hexadecimal shared-memory handle supplied by the launching process. It lets the game pass network tunnel messages between a helper process and a game server.
 
 ## Where this comes from
 
@@ -285,19 +268,22 @@ These need a run of the game or more tracing:
 | `00420e30` | `CSystemCommandLine::FindArg` | Case-sensitive lookup |
 | `0052aa20` | `CGbxApp::ApplyCommandLineArgs` | Application arguments |
 | `00401b80` | `CGbxGame::ApplyCommandLineArgs` | Game arguments |
-| `004021b0` | `CGbxGame::Init` | Overwrites the window title |
-| `004023e0` | `CGbxGame::StartApp` | Passes values to the game, `/hMapFileAC` |
+| `004021b0` | `CGbxGame::Init` | Build and version, overwrites the window title |
+| `004023e0` | `CGbxGame::StartApp` | Passes the `/checksolorecords` filename to the game and connects the `/hMapFileAC` shared memory |
+| `006197d0`, `00616da0` | `CGameNetwork::Tunnel_Update`, `Tunnel_PushDataReceivedToIPC` | Relays network tunnel messages through shared memory |
 | `00401610` | `CGbxGame::IsForceWindowed` | Forced window |
 | `0041e340` | `InternalComputePaths` | `/ini`, `/userdir` |
 | `00497830` | `CTrackMania::UpdateGame` | Account, joining, automated modes |
+| `006f0b40`, `0050b6b0`, `006ba990` | Connect dialog, account setup and master-server sign-in | Saved validation code takes priority in profile mode; the code is uppercased and used for sign-in |
 | `0048c9b0` | `CTrackMania::ReplayValidatePath` | Replay validation |
-| `00488f10` | `CTrackMania::ComputeAllChallengeShadows` | Shadow computation |
+| `00488f10`, `006092e0` | `CTrackMania::ComputeAllChallengeShadows`, `CGameDialogs::AskYesNo_No` | Shadow computation, five-second prompt and cache deletion on **No** |
 | `004ff040` | `CTrackMania::CmdBenchReplayList` | Benchmark list, written back |
 | `00698b50` | `CGameCtnBench::FpsSnapSaveResult` | Benchmark results, `/out` |
 | `0068eb50` | `CGameCtnNetwork::MainLoop_Menus` | Joining |
 | `005e7170` | `CGameCtnApp::SkipIntroBecauseAutomaticActionRequested` | `/silent` |
-| `009085d0` | `CClassicLog::SetOutputFile` | Copies the log buffer into the file |
-| `005ba0d0` | `CGameNetwork::Init` | `/nologs` |
+| `0052b9e0`, `0052b52e` | `CGbxApp` constructor and initialization | Default flags and console-log setup |
+| `0052b024`, `009085d0` | Application log setup and `CClassicLog::SetOutputFile` | Startup passes an empty filename instead of `/logfilename` |
+| `005ba0d0`, `005b8110` | Network initialization and `CGameNetwork::WriteToGameLog` | Stores the `/nologs` flag separately from the game log |
 | `005eb690` | `CGameCtnApp::LoadAndRefreshFidCache` | `/noscancache` |
 | `0059ebc0` | `CGameApp::CmdLineUrlTmtp_Check` | Link commands |
 
